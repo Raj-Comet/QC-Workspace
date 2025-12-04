@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QC Workspace V1 - Prototype</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .slide-over { transition: transform 0.3s ease-in-out; }
+        .slide-over.closed { transform: translateX(100%); }
+        .slide-over.open { transform: translateX(0); }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <header class="bg-white shadow-sm border-b border-gray-200 px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 text-white p-2 rounded-lg"><i class="fa-solid fa-layer-group"></i></div>
+            <h1 class="text-xl font-bold text-gray-800">DocFlow <span class="text-gray-400 font-normal">| QC Workspace</span></h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <span class="text-sm text-gray-500">Role: <span class="font-semibold text-indigo-600">Internal Ops</span></span>
+            <div class="h-8 w-8 bg-gray-200 rounded-full flex items-center justify-center text-gray-600">JS</div>
+        </div>
+    </header>
+
+    <div class="flex-1 flex overflow-hidden">
+        
+        <aside class="w-64 bg-white border-r border-gray-200 p-6 flex flex-col gap-6">
+            <div>
+                <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Status</h3>
+                <div class="space-y-2">
+                    <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked class="accent-indigo-600"> Failed
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked class="accent-indigo-600"> Review Needed
+                    </label>
+                </div>
+            </div>
+            <div>
+                <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Error Type</h3>
+                <select class="w-full text-sm border-gray-300 border rounded-md p-2 bg-gray-50">
+                    <option>All Errors</option>
+                    <option>Validation Error</option>
+                    <option>Low Confidence</option>
+                    <option>API Timeout</option>
+                </select>
+            </div>
+        </aside>
+
+        <main class="flex-1 overflow-auto p-8">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-50 text-xs text-gray-500 uppercase">
+                        <tr>
+                            <th class="p-4 border-b">Document ID</th>
+                            <th class="p-4 border-b">Customer</th>
+                            <th class="p-4 border-b">Date</th>
+                            <th class="p-4 border-b">Status</th>
+                            <th class="p-4 border-b">Error Reason</th>
+                            <th class="p-4 border-b">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="doc-table-body" class="text-sm text-gray-700">
+                        </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <div id="detail-drawer" class="fixed inset-y-0 right-0 w-[600px] bg-white shadow-2xl slide-over closed border-l border-gray-200 flex flex-col z-50">
+        <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800" id="drawer-title">Document Details</h2>
+                <p class="text-xs text-gray-500" id="drawer-subtitle">ID: --</p>
+            </div>
+            <button onclick="closeDrawer()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-times text-xl"></i></button>
+        </div>
+
+        <div class="flex-1 overflow-auto p-6 space-y-6">
+            <div class="bg-gray-100 h-48 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300">
+                <p class="text-gray-400 font-medium"><i class="fa-regular fa-file-pdf mr-2"></i>PDF Preview Placeholder</p>
+            </div>
+
+            <div>
+                <h3 class="font-semibold text-gray-800 mb-4">Extracted Data</h3>
+                <div class="space-y-4" id="fields-container">
+                    </div>
+            </div>
+        </div>
+
+        <div class="p-6 border-t border-gray-200 bg-gray-50 flex justify-end gap-3">
+            <button onclick="closeDrawer()" class="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg">Cancel</button>
+            <button onclick="performAction('resolve')" class="px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-200">Mark Resolved</button>
+            <button onclick="performAction('retry')" class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm">Save & Retry</button>
+        </div>
+    </div>
+
+    <div id="overlay" onclick="closeDrawer()" class="fixed inset-0 bg-black/20 hidden z-40"></div>
+
+    <script>
+        // --- 1. SAMPLE DATA (Mock Database) ---
+        const documents = [
+            { id: "INV-2024-001", customer: "Acme Corp", date: "2024-12-04", status: "Failed", error: "Validation: Total Mismatch", fields: { invoice_id: "INV-001", total: "$500.00", date: "Invalid Date" } },
+            { id: "PO-9921-X", customer: "Globex Inc", date: "2024-12-03", status: "Review Needed", error: "Low Confidence (45%)", fields: { po_number: "9921-X", vendor: "Unknown", amount: "$1,200.00" } },
+            { id: "INV-2024-003", customer: "Soylent Corp", date: "2024-12-03", status: "Failed", error: "Missing Required Field", fields: { invoice_id: "MISSING", total: "$120.50", date: "2024-12-01" } },
+            { id: "INV-2024-004", customer: "Acme Corp", date: "2024-12-02", status: "Failed", error: "API Timeout", fields: { invoice_id: "INV-004", total: "$3,000.00", date: "2024-12-02" } },
+        ];
+
+        // --- 2. RENDER TABLE ---
+        function renderTable() {
+            const tbody = document.getElementById('doc-table-body');
+            tbody.innerHTML = documents.map(doc => `
+                <tr class="border-b hover:bg-gray-50 transition cursor-pointer" onclick="openDrawer('${doc.id}')">
+                    <td class="p-4 font-medium text-indigo-600">${doc.id}</td>
+                    <td class="p-4">${doc.customer}</td>
+                    <td class="p-4 text-gray-500">${doc.date}</td>
+                    <td class="p-4"><span class="px-2 py-1 rounded-full text-xs font-semibold ${doc.status === 'Failed' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}">${doc.status}</span></td>
+                    <td class="p-4 text-gray-600">${doc.error}</td>
+                    <td class="p-4"><button class="text-gray-400 hover:text-indigo-600"><i class="fa-solid fa-chevron-right"></i></button></td>
+                </tr>
+            `).join('');
+        }
+
+        // --- 3. DRAWER LOGIC ---
+        let currentDocId = null;
+
+        function openDrawer(id) {
+            currentDocId = id;
+            const doc = documents.find(d => d.id === id);
+            
+            document.getElementById('drawer-title').innerText = `Review: ${doc.customer}`;
+            document.getElementById('drawer-subtitle').innerText = `ID: ${doc.id} | ${doc.error}`;
+            
+            // Generate Fields Input
+            const fieldsContainer = document.getElementById('fields-container');
+            fieldsContainer.innerHTML = Object.entries(doc.fields).map(([key, value]) => `
+                <div class="grid grid-cols-3 items-center gap-4">
+                    <label class="col-span-1 text-xs font-semibold text-gray-500 uppercase">${key.replace('_', ' ')}</label>
+                    <input type="text" value="${value}" class="col-span-2 w-full text-sm border border-gray-300 rounded-md p-2 focus:ring-2 focus:ring-indigo-500 outline-none ${value.includes('Invalid') || value === 'MISSING' ? 'border-red-400 bg-red-50 text-red-700' : ''}">
+                </div>
+            `).join('');
+
+            document.getElementById('detail-drawer').classList.remove('closed');
+            document.getElementById('detail-drawer').classList.add('open');
+            document.getElementById('overlay').classList.remove('hidden');
+        }
+
+        function closeDrawer() {
+            document.getElementById('detail-drawer').classList.remove('open');
+            document.getElementById('detail-drawer').classList.add('closed');
+            document.getElementById('overlay').classList.add('hidden');
+        }
+
+        // --- 4. ACTION SIMULATION ---
+        function performAction(action) {
+            const btnText = action === 'retry' ? "Retrying..." : "Resolving...";
+            alert(`${btnText} \n\n(In a real app, this sends a PATCH request to /qc/documents/${currentDocId})`);
+            
+            // Optimistic UI Update
+            const docIndex = documents.findIndex(d => d.id === currentDocId);
+            documents[docIndex].status = "Processing"; 
+            documents[docIndex].error = "Queued for extraction";
+            
+            renderTable();
+            closeDrawer();
+        }
+
+        // Init
+        renderTable();
+    </script>
+</body>
+</html>
